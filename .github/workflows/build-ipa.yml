@@ -1,0 +1,42 @@
+# Builds an unsigned IPA of Chicken Farm on a GitHub macOS machine.
+# The Xcode project (exported from Unity on Windows) is in xcode-parts/, split into pieces under GitHub's 100 MB limit.
+# The IPA is signed on the user's own computer with Sideloadly (free Apple ID) when it is installed.
+name: Build iPhone IPA
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Put the Xcode project back together
+        run: |
+          cat xcode-parts/xcode.zip.* > xcode.zip
+          unzip -q xcode.zip -d proj
+          ls proj/xcode
+      - name: Install the ad library (CocoaPods)
+        run: |
+          cd proj/xcode
+          pod install --repo-update
+      - name: Build
+        run: |
+          cd proj/xcode
+          if [ -d Unity-iPhone.xcworkspace ]; then T="-workspace Unity-iPhone.xcworkspace"; else T="-project Unity-iPhone.xcodeproj"; fi
+          set -o pipefail
+          xcodebuild $T -scheme Unity-iPhone -configuration Release -sdk iphoneos -destination generic/platform=iOS \
+            -archivePath "$PWD/out/ChickenFarm.xcarchive" archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -60
+      - name: Pack the IPA
+        run: |
+          cd proj/xcode/out
+          mkdir -p Payload
+          cp -R ChickenFarm.xcarchive/Products/Applications/*.app Payload/
+          zip -qry ChickenFarm.ipa Payload
+          ls -la ChickenFarm.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChickenFarm-ipa
+          path: proj/xcode/out/ChickenFarm.ipa
