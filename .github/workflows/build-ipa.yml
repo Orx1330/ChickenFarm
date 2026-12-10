@@ -34,6 +34,15 @@ jobs:
           cd proj/xcode/out
           mkdir -p Payload
           cp -R ChickenFarm.xcarchive/Products/Applications/*.app Payload/
+          # Unity copies UnityRuntime.framework into the app, but it is a static library (already linked into
+          # UnityFramework at build time). An iPhone refuses to install an app holding a static library in
+          # Frameworks ("Failed to verify code signature ... 0xe8008001"), so every such framework is removed.
+          for fw in Payload/*.app/Frameworks/*.framework Payload/*.app/Frameworks/*.framework/Frameworks/*.framework; do
+            [ -d "$fw" ] || continue
+            bin="$fw/$(basename "$fw" .framework)"
+            if [ -f "$bin" ] && [ "$(head -c 7 "$bin")" = '!<arch>' ]; then echo "Removing static framework $fw"; rm -rf "$fw"; fi
+          done
+          ls Payload/*.app/Frameworks
           zip -qry ChickenFarm.ipa Payload
           ls -la ChickenFarm.ipa
       - uses: actions/upload-artifact@v4
