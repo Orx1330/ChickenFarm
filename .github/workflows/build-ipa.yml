@@ -17,6 +17,15 @@ jobs:
           cat xcode-parts/xcode.zip.* > xcode.zip
           unzip -q xcode.zip -d proj
           ls proj/xcode
+      - name: Keep UnityRuntime out of the app
+        # UnityRuntime.framework is a static library: it is linked into the game while building, but Unity also lists it
+        # under "Embed Frameworks", and an iPhone refuses an app that carries a static library (0xe8008001).
+        run: |
+          cd proj/xcode
+          head -c 8 Frameworks/UnityRuntime.framework/UnityRuntime | od -c | head -1
+          grep -n "UnityRuntime.framework in Embed Frameworks" Unity-iPhone.xcodeproj/project.pbxproj || true
+          sed -i '' '/UnityRuntime.framework in Embed Frameworks \*\/,$/d' Unity-iPhone.xcodeproj/project.pbxproj
+          echo "after:"; grep -n "UnityRuntime.framework in Embed Frameworks" Unity-iPhone.xcodeproj/project.pbxproj || echo "no longer embedded"
       - name: Install the ad library (CocoaPods)
         run: |
           cd proj/xcode
@@ -37,6 +46,7 @@ jobs:
           # Unity copies UnityRuntime.framework into the app, but it is a static library (already linked into
           # UnityFramework at build time). An iPhone refuses to install an app holding a static library in
           # Frameworks ("Failed to verify code signature ... 0xe8008001"), so every such framework is removed.
+          rm -rf Payload/*.app/Frameworks/UnityRuntime.framework
           for fw in Payload/*.app/Frameworks/*.framework Payload/*.app/Frameworks/*.framework/Frameworks/*.framework; do
             [ -d "$fw" ] || continue
             bin="$fw/$(basename "$fw" .framework)"
